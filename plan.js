@@ -212,19 +212,74 @@ window.PLAN = {
       },
     },
     {
-      etiqueta: 'Llegada',
-      desde: '2026-12-21', hasta: '2027-01-03',
+      etiqueta: 'Fiestas',
+      desde: '2026-12-21', hasta: '2027-01-04',
       descarga: null,
       volumenBajo: true, // la mitad de las series
-      aviso: 'Llegada: 3–4 sesiones por semana, volumen bajo (la mitad de las series).',
-      fuerza: '3–4 sesiones por semana, volumen bajo.',
+      aviso: 'Fiestas: 3 sesiones por semana alcanzan, volumen bajo (la mitad de las series). El objetivo es no perder lo ganado.',
+      fuerza: '3 sesiones por semana, volumen bajo. Mantener, no progresar.',
       viernesTxt: '1 sesión corta',
-      comida: 'Mantenimiento',
+      comida: 'Mantenimiento: disfrutá las fiestas sin pasarte',
       macros: null,
       intervalos: [
         { id: 'int-corta', nombre: 'Sesión corta', series: 1, texto: '15–20 min', nota: 'Un par de tramos a 7/10, sin ir al fondo' },
       ],
       ajustes: {},
+    },
+    // ---------- segundo ciclo: enero a marzo 2027 ----------
+    {
+      etiqueta: 'Bloque 4 · Base',
+      desde: '2027-01-05', hasta: '2027-02-01',
+      descarga: { desde: '2027-01-26', hasta: '2027-02-01' },
+      fuerza: 'Volver de las fiestas: primera semana al 70 %, después como está escrito.',
+      viernesTxt: '4 × 3 min fuerte / 2 min suave',
+      comida: '~2.300 kcal',
+      macros: { kcal: 2300, prot: 150, grasa: 70, carbs: 270 },
+      intervalos: [
+        { id: 'int-3min', nombre: 'Intervalos', series: 4, texto: '{s} × 3 min fuerte / 2 min suave', descanso: 120, descansoTxt: '2 min suave', nota: 'A 7–8/10 de esfuerzo' },
+      ],
+      ajustes: {},
+    },
+    {
+      etiqueta: 'Bloque 5 · Fuerza y potencia',
+      desde: '2027-02-02', hasta: '2027-03-01',
+      descarga: { desde: '2027-02-23', hasta: '2027-03-01' },
+      fuerza: 'Primer ejercicio de fuerza del día a 4–6 reps. Saltos al cajón 5 × 3.',
+      viernesTxt: '5 × 4 min / 90 s + 6 sprints de 15 s',
+      comida: '~2.300 kcal',
+      macros: { kcal: 2300, prot: 150, grasa: 70, carbs: 270 },
+      intervalos: [
+        { id: 'int-4min', nombre: 'Intervalos', series: 5, texto: '{s} × 4 min fuerte / 90 s suave', descanso: 90, descansoTxt: '90 s suave', nota: 'A 7–8/10 de esfuerzo' },
+        { id: 'spr-15', nombre: 'Sprints', series: 6, texto: '{s} × 15 s', sinPeso: true },
+      ],
+      ajustes: {
+        dominadas: { reps: '4–6' },
+        sentadilla: { reps: '4–6' },
+        banca: { reps: '4–6' },
+        saltos: { series: 5 },
+      },
+    },
+    {
+      etiqueta: 'Bloque 6 · Definición',
+      desde: '2027-03-02', hasta: '2027-03-29',
+      descarga: null,
+      fuerza: '+1 serie de laterales, bíceps y tríceps. Accesorios con 45 s de descanso.',
+      viernesTxt: '3 × 5 min / 2 min + 8 sprints de 20 s',
+      comida: '~2.200 kcal',
+      macros: { kcal: 2200, prot: 150, grasa: 65, carbs: 255 },
+      intervalos: [
+        { id: 'int-5min', nombre: 'Intervalos', series: 3, texto: '{s} × 5 min fuerte / 2 min suave', descanso: 120, descansoTxt: '2 min suave', nota: 'A 7–8/10 de esfuerzo' },
+        { id: 'spr-20', nombre: 'Sprints', series: 8, texto: '{s} × 20 s', sinPeso: true },
+      ],
+      ajustes: {
+        laterales: { series: 5 },
+        curl: { series: 4, descanso: 45 },
+        'triceps-ext': { series: 4, descanso: 45 },
+        'pullover-manc': { descanso: 45 },
+        'facepull-trx': { descanso: 45 },
+        'remo-trx': { descanso: 45 },
+        pallof: { descanso: 45 },
+      },
     },
   ],
 
@@ -232,8 +287,8 @@ window.PLAN = {
   //  NUTRICIÓN
   // ------------------------------------------------------------
   nutricion: {
-    objetivo: 'Bajar 0,25–0,4 kg por semana y llegar a enero con 69–70 kg (arranque: 72 kg).',
-    mantenimiento: 'Mantenimiento: sostené el peso. Proteína 140 g.',
+    objetivo: 'Bajar 0,25–0,4 kg por semana hasta fin de marzo: ~70–71 kg y 4 cm menos de cintura (1 de diciembre: 75,2 kg). Mirá más la cintura y las fotos que la balanza.',
+    mantenimiento: 'Fiestas: sostené el peso, sin contar todo. Proteína 140 g.',
     proteinaMeta: 140,
     botonesProteina: [10, 25, 50],
     diaTipo: [
@@ -333,6 +388,10 @@ window.PLAN = {
       { id: 't2', nombre: '26 de oct', fecha: '2026-10-26' },
       { id: 't3', nombre: '23 de nov', fecha: '2026-11-23' },
       { id: 't4', nombre: '21 de dic', fecha: '2026-12-21' },
+      { id: 't5', nombre: '5 de ene', fecha: '2027-01-05' },
+      { id: 't6', nombre: '2 de feb', fecha: '2027-02-02' },
+      { id: 't7', nombre: '2 de mar', fecha: '2027-03-02' },
+      { id: 't8', nombre: 'Final', fecha: '2027-03-29' },
     ],
     campos: [
       { id: 'peso', nombre: 'Peso', unidad: 'kg', nota: 'Promedio de 3 mañanas en ayunas', tres: true },
@@ -341,7 +400,7 @@ window.PLAN = {
       { id: 'skierg', nombre: 'Cardio 5 min', unidad: 'm', nota: 'Metros en 5 min en remo o bici (siempre la misma)' },
       { id: 'popups', nombre: 'Pop-ups', unidad: 'reps', nota: 'Limpios en 60 s' },
     ],
-    pesoObjetivo: [69, 70],
+    pesoObjetivo: [70, 71],
   },
 
   // ------------------------------------------------------------

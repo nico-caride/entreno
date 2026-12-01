@@ -13,7 +13,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const rango = (n) => Array.from({ length: n }, (_, i) => i);
 
 // ---------- datos (localStorage) ----------
-const blank = () => ({ logs: {}, prot: {}, crea: {}, tests: {}, agenda: {}, fijos: {}, check: {}, peso: {}, entrenos: {}, comida: {}, misAli: [], aliEdit: {}, salud: {}, garmin: { padel: [], ignorados: [] } });
+const blank = () => ({ logs: {}, prot: {}, crea: {}, tests: {}, agenda: {}, fijos: {}, check: {}, peso: {}, entrenos: {}, comida: {}, misAli: [], aliEdit: {}, comidaCheck: {}, salud: {}, garmin: { padel: [], ignorados: [] } });
 // ?demo=1 carga datos de ejemplo en memoria y no guarda nada (para probar sin tocar datos reales).
 const DEMO = new URLSearchParams(location.search).has('demo');
 function load() {
@@ -25,7 +25,7 @@ function load() {
   return blank();
 }
 let DB = load();
-const VERSION = 17; // subirla junto con version.json, el ?v= de index.html y el CACHE de sw.js
+const VERSION = 18; // subirla junto con version.json, el ?v= de index.html y el CACHE de sw.js
 // Candado: si de golpe hay muchos menos registros que los guardados, no pisa los datos.
 const cantidad = (d) => ['logs', 'comida', 'salud', 'peso', 'entrenos'].reduce((a, k) => a + Object.keys(d?.[k] || {}).length, 0);
 let cantGuardada = cantidad(DB);
@@ -260,7 +260,21 @@ function armarSesion(d, lugar = lugarDe(iso(d))) {
     if (mitad && !x.fijo && x.series > 1) x.series = Math.ceil(x.series / 2);
     items.push(listo(x));
   }
+  // Versión corta (30 min): lo esencial de la sesión para los días sin ganas.
+  if (DB.entrenos[dISO]?.corta) return { s, E, items: versionCorta(s, items), dISO, clave, lugar, corta: true };
   return { s, E, items, dISO, clave, lugar };
+}
+function versionCorta(s, items) {
+  if (s.tipo === 'fuerza') {
+    let n = 0;
+    return items.filter((x) => x.id === 'mov-entrada' || (!x.seccion && !x.fijo && n++ < 3));
+  }
+  if (s.items.some((it) => it.intervalos)) return items.filter((x) => x.fijo || x.id === 'mov-entrada');
+  if (s.items.some((it) => it.movilidadCompleta)) {
+    let m = 0;
+    return items.filter((x) => !x.id?.startsWith('mov-m') || m++ < 3).map((x) => (x.id === 'z2' ? { ...x, texto: '25 min' } : x));
+  }
+  return items;
 }
 const ejerciciosDe = (S) => S.items.filter((x) => !x.seccion);
 
@@ -349,6 +363,7 @@ function totales(dISO) {
   }
   return { prot: Math.round(prot), kcal: Math.round(kcal) };
 }
+const metaProt = (dISO) => estado(dISO).b.macros?.prot || P.nutricion.proteinaMeta;
 const fmtC = (c) => ({ 0.5: '½', 1.5: '1½' }[c] || fmt(c));
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -558,6 +573,9 @@ function vistaInicio() {
   if (diaVer && diaVer < dISO) return vistaDiaPasado(diaVer);
   let h = `<header class="cab"><h1>${DIAS[d.getDay()]} ${d.getDate()}</h1><span class="k">${chipBloque(E)}</span></header>`;
   h += tiraDias(dISO);
+  if (!DEMO && instalada() && nubeCfg().token && !avisosOk() && localStorage.getItem(`${KEY}.avisos-no`) !== '1') {
+    h += `<section class="c invita"><b>Activá los avisos</b><p class="meta">Te recuerdo qué toca, si no entrenaste y te pregunto cómo comiste. 3 por día como máximo.</p><div class="dos"><button type="button" class="secund" data-accion="avisos-no">Ahora no</button><button type="button" class="secund confirmar" data-accion="activar-avisos">Activar</button></div></section>`;
+  }
   h += heroeRecuperacion(d);
   h += avisosPadel(d);
   h += avisoUnico(d, E, clave);
@@ -648,8 +666,9 @@ function vistaDiaPasado(fISO) {
   }).join('');
   h += `<section class="t alta tarjeta-dia" style="background-color:var(--comida)">
     <div class="ses-top"><span class="t-k">Comida</span><span class="k claro">${DB.crea[fISO] ? 'Creatina ✓' : ''}</span></div>
-    <div class="cuentas"><span><b>${prot}</b><small> / ${P.nutricion.proteinaMeta} g prot.</small></span><span><b>${fmt(kcal, 0)}</b><small>${E.b.macros ? ` / ${fmt(E.b.macros.kcal, 0)}` : ''} kcal</small></span></div>
-    ${filasCom ? `<div class="filas">${filasCom}</div>` : '<p class="ses-sub">No cargaste comida ese día.</p>'}
+    <div class="cuentas"><span><b>${prot}</b><small> / ${metaProt(fISO)} g prot.</small></span><span><b>${fmt(kcal, 0)}</b><small>${E.b.macros ? ` / ${fmt(E.b.macros.kcal, 0)}` : ''} kcal</small></span></div>
+    ${DB.comidaCheck[fISO]?.plan ? `<p class="ses-sub">${esc(ccTexto(DB.comidaCheck[fISO]))}</p>` : ''}
+    ${filasCom ? `<div class="filas">${filasCom}</div>` : DB.comidaCheck[fISO]?.plan ? '' : '<p class="ses-sub">No cargaste comida ese día.</p>'}
     <button type="button" class="secund" data-comida-dia="${fISO}" data-ir-comida="1">Editar la comida de ese día</button>
   </section>`;
 
@@ -658,15 +677,31 @@ function vistaDiaPasado(fISO) {
   return h;
 }
 
+// ---------- comida de un toque ----------
+const CC_OPC = [['plan', 'Como el plan'], ['poco', 'Me pasé un poco'], ['mucho', 'Me pasé bastante']];
+const ccTexto = (c) => (c ? `${(CC_OPC.find(([k]) => k === c.plan) || [])[1] || ''}${c.prot != null ? ` · proteína ${c.prot ? '✓' : '✗'}` : ''}` : '');
+function checkComida(fISO, enTarjeta) {
+  const c = DB.comidaCheck[fISO] || {};
+  const esHoy = fISO === iso(hoy());
+  return `<section class="${enTarjeta ? 't tarjeta check-com' : 'c check-com'}"${enTarjeta ? ' style="background-color:var(--comida)"' : ''} id="check-comida">
+    <span class="t-k">¿Cómo comiste ${esHoy ? 'hoy' : 'ese día'}?</span>
+    <div class="cc-opc">${CC_OPC.map(([k, t]) => `<button type="button" class="${c.plan === k ? 'on' : ''}" data-cc="${fISO}|plan|${k}">${t}</button>`).join('')}</div>
+    <div class="cc-prot"><span>¿Llegaste a la proteína?</span><span class="segm">${[['1', 'Sí'], ['0', 'No']].map(([v, t]) => `<button type="button" class="${c.prot === (v === '1') ? 'on' : ''}" data-cc="${fISO}|prot|${v}">${t}</button>`).join('')}</span></div>
+  </section>`;
+}
+
 // Comida, sueño y pulso del día como tarjetas de color.
 function tarjetasDia(dISO) {
   const E = estado(dISO);
   const { prot, kcal } = totales(dISO);
-  const metaP = P.nutricion.proteinaMeta;
+  const metaP = metaProt(dISO);
   const metaK = E.b.macros?.kcal;
   const s = DB.salud[dISO] || {};
   const r = recuperacion(dISO);
   const hm = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+  const cc = DB.comidaCheck[dISO];
+  const comidaCard = prot || kcal ? null : cc?.plan && cc.prot != null ? `<button type="button" class="t tarjeta" style="background-color:var(--comida)" data-tab="nutri">${ICON_IR}<span class="t-k">Comida</span><span><span class="t-n m">${esc(ccTexto(cc).split(' · ')[0])}</span><span class="t-u">${cc.prot != null ? ` · proteína ${cc.prot ? '✓' : '✗'}` : ''}</span></span></button>` : checkComida(dISO, true);
+  if (comidaCard) return `${comidaCard}${tarjetasSalud(s, r, hm)}`;
   return `<button type="button" class="t tarjeta" style="background-color:var(--comida)" data-tab="nutri">
       ${ICON_IR}<span class="t-k">Comida</span>
       <span class="t-2">
@@ -674,7 +709,10 @@ function tarjetasDia(dISO) {
         <span class="t-col"><span><span class="t-n">${fmt(kcal, 0)}</span><span class="t-u"> kcal</span></span><span class="minibar"><span style="width:${metaK ? Math.min(100, (kcal / metaK) * 100) : 0}%"></span></span></span>
       </span>
     </button>
-    <div class="t-par">
+    ${tarjetasSalud(s, r, hm)}`;
+}
+function tarjetasSalud(s, r, hm) {
+  return `<div class="t-par">
       <button type="button" class="t tarjeta" style="background-color:var(--sueno)" data-detalle="sueno">${ICON_IR}<span class="t-k">Sueño</span>
         <span>${s.horas != null ? `<span class="t-n g">${hm(s.horas)}</span><span class="t-u"> h</span>` : '<span class="t-n g">—</span>'}</span></button>
       <button type="button" class="t tarjeta" style="background-color:var(--pulso)" data-detalle="sueno">${ICON_IR}<span class="t-k">Pulso</span>
@@ -714,6 +752,7 @@ function tarjetaSesion(S, ent, hechos, total) {
       if (lugar === 'casa') h += `<p class="ses-sub chico">Con: ${esc(P.casa.equipo)}</p>`;
     }
     h += '<button type="button" class="primario" data-accion="empezar">Empezar</button>';
+    if (entrena && s.tipo !== 'descanso' && clave !== 'sabado') h += '<button type="button" class="link corta" data-accion="empezar-corta">Sin ganas: versión corta · 30 min</button>';
     if (entrena) h += '<p class="ses-70">Primera ronda al 70 %</p>';
   } else if (!ent.fin) {
     h += `<button type="button" class="primario" data-accion="continuar">Continuar · ${hechos}/${total}</button>`;
@@ -784,7 +823,7 @@ function vistaEntreno() {
       <span class="en-prog">${hechos}/${ejercicios.length}</span>
     </header>
     <div class="barra"><span style="width:${ejercicios.length ? (hechos / ejercicios.length) * 100 : 0}%"></span></div>
-    <p class="en-sub">${esc(S.s.titulo)} · ${S.lugar === 'casa' ? 'Casa' : 'Gimnasio'}${S.s.tipo !== 'descanso' ? ' · <span class="aviso-t">primera ronda al 70 %</span>' : ''}</p><div class="en-lista">`;
+    <p class="en-sub">${esc(S.s.titulo)}${S.corta ? ' · <b>versión corta</b>' : ''} · ${S.lugar === 'casa' ? 'Casa' : 'Gimnasio'}${S.s.tipo !== 'descanso' ? ' · <span class="aviso-t">primera ronda al 70 %</span>' : ''}</p><div class="en-lista">`;
   const OK = '<span class="ok-c"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span>';
   let paso = false; // ya pasamos el ejercicio actual
   for (const x of S.items) {
@@ -1038,7 +1077,7 @@ function vistaNutri() {
   const N = P.nutricion;
   const m = E.b.macros;
   const { prot, kcal } = totales(dISO);
-  const metaP = N.proteinaMeta;
+  const metaP = metaProt(dISO);
   const metaK = m?.kcal;
   const lista = DB.comida[dISO] || [];
   const momIds = P.momentos.map((x) => x.id);
@@ -1047,11 +1086,14 @@ function vistaNutri() {
 
   let h = `<header class="cab"><div><h1>Comida</h1><span class="k">${esHoy ? `${DIAS[d.getDay()]} ${d.getDate()}` : `${DIAS[d.getDay()]} ${d.getDate()} · ${cuandoFue(dISO)}`} · ${esc(E.b.etiqueta.split(' · ')[0])}</span></div>${esHoy ? '' : BTN_HOY('data-comida-dia="hoy"')}</header>`;
   h += tiraDias(dISO, 'comida');
+  h += checkComida(dISO, false);
+  const hayDetalle = lista.length || (DB.prot[dISO] || []).length;
+  if (!hayDetalle) h += '<p class="k guia-t">Cargar en detalle (opcional)</p>';
 
   // héroe: proteína
   const marca = Math.min(96, (prot / metaP) * 80); // la meta queda al 80 % de la regla
   const falta = metaP - prot;
-  h += `<section class="t heroe-com" style="background-color:var(--comida)">
+  if (hayDetalle) h += `<section class="t heroe-com" style="background-color:var(--comida)">
     <span class="heroe-k">Proteína</span>
     <span class="heroe-n"><span class="dot">${prot}</span><span class="heroe-u">/ ${metaP} g</span></span>
     <span class="ruler"><span class="tri" style="left:calc(${marca}% - 7px)"></span><span class="mk" style="left:calc(${marca}% - 1.5px)"></span><span class="meta-l"></span></span>
@@ -1398,6 +1440,9 @@ function detalleAjustes() {
   const nc = nubeCfg();
   const resp = localStorage.getItem(`${KEY}.respaldo.fecha`);
   let h = cabDetalle('Ajustes y backup');
+  h += `<p class="k guia-t">Avisos</p><section class="c">${avisosOk()
+    ? '<p class="meta">Activados: a las 10 te digo qué toca, a las 17 si no entrenaste y a las 22 te pregunto cómo comiste.</p><button type="button" class="secund" data-accion="activar-avisos">Volver a activar</button>'
+    : `<p class="meta">${!instalada() ? 'Abrí la app desde el ícono de la pantalla de inicio para activarlos.' : !nubeCfg().token ? 'Primero conectá la copia en la nube (abajo).' : 'Te aviso a las 10 qué toca, a las 17 si no entrenaste y a las 22 te pregunto cómo comiste.'}</p><button type="button" class="secund" data-accion="activar-avisos">Activar avisos</button>`}</section>`;
   h += `<p class="k guia-t">App</p><section class="c"><p class="meta">Versión ${VERSION}. Se actualiza sola al abrirla.</p><button type="button" class="secund" data-accion="buscar-version">Buscar actualización</button></section>`;
   h += `<p class="k guia-t">Copia en la nube</p><section class="c">
     ${nc.token ? `<p class="meta">${nc.ultima ? `Última copia ${hace(nc.ultima)}.` : 'Todavía no se subió ninguna copia.'}${nc.error ? ` <span class="warn">Último intento falló (${esc(nc.error)}).</span>` : ''} Se sube sola cuando hay cambios.</p>
@@ -1656,14 +1701,53 @@ function toast(msg) {
   toastT = setTimeout(() => { el.hidden = true; }, 2500);
 }
 
+// ---------- avisos (notificaciones push) ----------
+// La clave privada vive como secreto en el repo de datos; una tarea programada de GitHub manda los avisos.
+const VAPID_PUBLIC = 'BIp_yoMRC12uePSfxtQcO26tqLidKRcpv8VBkWcJsrCS_6vLlfn9VzUhesPACRRAopydH6VpTxCNcPHrS7fwjAQ';
+const instalada = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const avisosOk = () => { try { return localStorage.getItem(`${KEY}.avisos`) === '1' && Notification.permission === 'granted'; } catch (e) { return false; } };
+function b64aBytes(b) {
+  const s = atob((b + '='.repeat((4 - (b.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+async function activarAvisos() {
+  if (!('Notification' in window) || !('PushManager' in window)) return toast('Abrí la app desde el ícono de la pantalla de inicio para activar los avisos');
+  if (!nubeCfg().token) return toast('Primero conectá la copia en la nube');
+  const permiso = await Notification.requestPermission();
+  if (permiso !== 'granted') return toast('Sin permiso no puedo mandarte avisos. Activalo en Ajustes del iPhone → Notificaciones → Entreno');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(VAPID_PUBLIC) });
+    const g = await ghFetch('GET', null, undefined, 'suscripcion.json');
+    const sha = g.ok ? (await g.json()).sha : null;
+    const r = await ghFetch('PUT', { message: 'Suscripción a avisos', content: b64(JSON.stringify(sub)), ...(sha ? { sha } : {}) }, undefined, 'suscripcion.json');
+    if (!r.ok) throw new Error(String(r.status));
+    localStorage.setItem(`${KEY}.avisos`, '1');
+    subirNube(false);
+    toast('Avisos activados: 10, 17 y 22 h');
+    render(tab, true);
+  } catch (e) { toast(`No se pudieron activar los avisos (${e.message})`); }
+}
+// Lo que necesitan los avisos para saber qué te toca, aunque no abras la app por días.
+function resumenAvisos() {
+  const h0 = hoy();
+  const proximos = {};
+  rango(21).forEach((i) => {
+    const f = addDays(h0, i);
+    const S = armarSesion(f);
+    proximos[iso(f)] = { titulo: S.s.titulo, duracion: S.s.duracion || '', tipo: S.s.tipo, entrena: S.s.tipo !== 'descanso' };
+  });
+  return { generado: new Date().toISOString(), proximos };
+}
+
 // ---------- copia en la nube (repo privado de GitHub) ----------
 const NUBE = { repo: 'nico-caride/entreno-datos', archivo: 'datos.json' };
 const nubeCfg = () => { try { return JSON.parse(localStorage.getItem(`${KEY}.nube`)) || {}; } catch (e) { return {}; } };
 const setNube = (c) => { try { localStorage.setItem(`${KEY}.nube`, JSON.stringify({ ...nubeCfg(), ...c })); } catch (e) { /* nada */ } };
 const b64 = (t) => btoa(unescape(encodeURIComponent(t)));
 const deB64 = (b) => decodeURIComponent(escape(atob(b.replace(/\s/g, ''))));
-function ghFetch(metodo, cuerpo, token = nubeCfg().token) {
-  return fetch(`https://api.github.com/repos/${NUBE.repo}/contents/${NUBE.archivo}`, {
+function ghFetch(metodo, cuerpo, token = nubeCfg().token, archivo = NUBE.archivo) {
+  return fetch(`https://api.github.com/repos/${NUBE.repo}/contents/${archivo}`, {
     method: metodo,
     cache: 'no-store',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
@@ -1678,7 +1762,7 @@ async function subirNube(manual) {
   if (!navigator.onLine) { if (manual) toast('Sin conexión'); return; }
   subiendo = true;
   try {
-    const contenido = JSON.stringify({ app: 'entreno', version: 2, fecha: new Date().toISOString(), datos: DB });
+    const contenido = JSON.stringify({ app: 'entreno', version: 2, fecha: new Date().toISOString(), datos: DB, avisos: resumenAvisos() });
     const put = (sha) => ghFetch('PUT', { message: `Copia ${new Date().toISOString().slice(0, 16)}`, content: b64(contenido), ...(sha ? { sha } : {}) });
     let r = await put(cfg.sha);
     if (r.status === 409 || r.status === 422) {
@@ -1966,6 +2050,17 @@ document.addEventListener('click', (ev) => {
     semanaVista = Math.min(0, Math.round((parseISO(iso(lunesDe(parseISO(diaVer)))) - parseISO(iso(lunesDe(hoy())))) / (7 * 864e5)));
     return render('inicio');
   }
+  if (el.dataset.cc) {
+    const [f, campo, v] = el.dataset.cc.split('|');
+    const c = (DB.comidaCheck[f] ||= {});
+    if (campo === 'plan') c.plan = c.plan === v ? undefined : v;
+    else c.prot = c.prot === (v === '1') ? undefined : v === '1';
+    if (!c.plan && c.prot == null) delete DB.comidaCheck[f];
+    save();
+    render(tab, true);
+    if (c.plan && c.prot != null) toast('Anotado');
+    return;
+  }
   if (el.dataset.ignorarPadel) { DB.garmin.ignorados.push(el.dataset.ignorarPadel); save(); return render('inicio', true); }
   if (el.dataset.poner) {
     const [f, k] = el.dataset.poner.split('|');
@@ -1984,9 +2079,9 @@ document.addEventListener('click', (ev) => {
   if (acc === 'ver-tec') { const o = el.closest('article').querySelector(':scope > .tec'); o.hidden = !o.hidden; return; }
   if (acc === 'cambiar') { const o = $('#opciones'); o.hidden = !o.hidden; return; }
   if (acc === 'verlista') { const o = $('#prev'); o.hidden = !o.hidden; return; }
-  if (acc === 'empezar') {
+  if (acc === 'empezar' || acc === 'empezar-corta') {
     unlockAudio();
-    DB.entrenos[dISO] = { lugar: lugarDe(dISO), inicio: Date.now() };
+    DB.entrenos[dISO] = { lugar: lugarDe(dISO), inicio: Date.now(), ...(acc === 'empezar-corta' ? { corta: true } : {}) };
     save();
     return render('entreno');
   }
@@ -2048,6 +2143,8 @@ document.addEventListener('click', (ev) => {
   }
   if (acc === 'nube-subir') return subirNube(true);
   if (acc === 'actualizar') return actualizarApp();
+  if (acc === 'activar-avisos') return activarAvisos();
+  if (acc === 'avisos-no') { try { localStorage.setItem(`${KEY}.avisos-no`, '1'); } catch (e) { /* nada */ } return render('inicio', true); }
   if (acc === 'buscar-version') return buscarVersion(true);
   if (acc === 'nube-salir') { if (confirm('¿Desconectar la copia en la nube? Tus datos quedan en el celular.')) { localStorage.removeItem(`${KEY}.nube`); render('progreso', true); } return; }
   if (acc === 'nube-traer') {
@@ -2269,8 +2366,11 @@ if (DEMO) datosDemo();
 
 // Al abrir: si quedó un entrenamiento a medias hoy, vuelve directo a él.
 const entHoy = DB.entrenos[iso(hoy())];
-render(entHoy?.inicio && !entHoy.fin ? 'entreno' : 'inicio');
+const abrir = new URLSearchParams(location.search).get('abrir');
+if (abrir) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]abrir=[^&]*/, '').replace(/^&/, '?'));
+render(entHoy?.inicio && !entHoy.fin ? 'entreno' : abrir === 'comida' ? 'nutri' : 'inicio');
 if (tab === 'entreno') irAlActual();
+if (abrir === 'comida') document.getElementById('check-comida')?.scrollIntoView({ block: 'center' });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

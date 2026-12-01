@@ -25,7 +25,7 @@ function load() {
   return blank();
 }
 let DB = load();
-const VERSION = 18; // subirla junto con version.json, el ?v= de index.html y el CACHE de sw.js
+const VERSION = 19; // subirla junto con version.json, el ?v= de index.html y el CACHE de sw.js
 // Candado: si de golpe hay muchos menos registros que los guardados, no pisa los datos.
 const cantidad = (d) => ['logs', 'comida', 'salud', 'peso', 'entrenos'].reduce((a, k) => a + Object.keys(d?.[k] || {}).length, 0);
 let cantGuardada = cantidad(DB);
@@ -677,6 +677,10 @@ function vistaDiaPasado(fISO) {
   return h;
 }
 
+// asistente (el resto está en ia.js)
+const IA_KEY = `${KEY}.ia`;
+const iaClave = () => { try { return localStorage.getItem(IA_KEY) || ''; } catch (e) { return ''; } };
+const IA_ICON_FOTO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5A2 2 0 0 1 5.5 6.5h2l1.5-2h6l1.5 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></svg>';
 // ---------- comida de un toque ----------
 const CC_OPC = [['plan', 'Como el plan'], ['poco', 'Me pasé un poco'], ['mucho', 'Me pasé bastante']];
 const ccTexto = (c) => (c ? `${(CC_OPC.find(([k]) => k === c.plan) || [])[1] || ''}${c.prot != null ? ` · proteína ${c.prot ? '✓' : '✗'}` : ''}` : '');
@@ -1087,6 +1091,7 @@ function vistaNutri() {
   let h = `<header class="cab"><div><h1>Comida</h1><span class="k">${esHoy ? `${DIAS[d.getDay()]} ${d.getDate()}` : `${DIAS[d.getDay()]} ${d.getDate()} · ${cuandoFue(dISO)}`} · ${esc(E.b.etiqueta.split(' · ')[0])}</span></div>${esHoy ? '' : BTN_HOY('data-comida-dia="hoy"')}</header>`;
   h += tiraDias(dISO, 'comida');
   h += checkComida(dISO, false);
+  if (esHoy) h += `<button type="button" class="ia-entrada" data-tab="chat"><span class="ia-btn">${IA_ICON_FOTO}</span><span><b>Sacale una foto al plato</b><small>o contale qué comiste al asistente y lo carga solo</small></span></button>`;
   const hayDetalle = lista.length || (DB.prot[dISO] || []).length;
   if (!hayDetalle) h += '<p class="k guia-t">Cargar en detalle (opcional)</p>';
 
@@ -1443,6 +1448,9 @@ function detalleAjustes() {
   h += `<p class="k guia-t">Avisos</p><section class="c">${avisosOk()
     ? '<p class="meta">Activados: a las 10 te digo qué toca, a las 17 si no entrenaste y a las 22 te pregunto cómo comiste.</p><button type="button" class="secund" data-accion="activar-avisos">Volver a activar</button>'
     : `<p class="meta">${!instalada() ? 'Abrí la app desde el ícono de la pantalla de inicio para activarlos.' : !nubeCfg().token ? 'Primero conectá la copia en la nube (abajo).' : 'Te aviso a las 10 qué toca, a las 17 si no entrenaste y a las 22 te pregunto cómo comiste.'}</p><button type="button" class="secund" data-accion="activar-avisos">Activar avisos</button>`}</section>`;
+  h += `<p class="k guia-t">Asistente</p><section class="c">${iaClave()
+    ? '<p class="meta">Conectado a Claude. Cada foto o mensaje usa un poco del crédito de tu cuenta de Anthropic.</p><div class="dos"><button type="button" class="secund" data-tab="chat">Abrir</button><button type="button" class="secund" data-ia="desconectar">Desconectar</button></div>'
+    : '<p class="meta">Mandale fotos de la comida o contale qué comiste y lo carga solo.</p><button type="button" class="secund" data-tab="chat">Configurar</button>'}</section>`;
   h += `<p class="k guia-t">App</p><section class="c"><p class="meta">Versión ${VERSION}. Se actualiza sola al abrirla.</p><button type="button" class="secund" data-accion="buscar-version">Buscar actualización</button></section>`;
   h += `<p class="k guia-t">Copia en la nube</p><section class="c">
     ${nc.token ? `<p class="meta">${nc.ultima ? `Última copia ${hace(nc.ultima)}.` : 'Todavía no se subió ninguna copia.'}${nc.error ? ` <span class="warn">Último intento falló (${esc(nc.error)}).</span>` : ''} Se sube sola cuando hay cambios.</p>
@@ -1605,6 +1613,7 @@ function render(nuevo, mantenerScroll) {
   fechaRender = iso(hoy());
   const enSesion = tab === 'entreno' || tab === 'resumen';
   document.body.classList.toggle('modo-entreno', enSesion);
+  document.body.classList.toggle('modo-chat', tab === 'chat');
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   clearInterval(relojInt);
   if (tab === 'entreno') {
@@ -2287,7 +2296,7 @@ async function buscarVersion(manual) {
     // Freno anti-loop: recarga sola una vez por versión; si sigue vieja, solo avisa.
     let intentada = null;
     try { intentada = sessionStorage.getItem('entreno.recarga'); } catch (e) { /* nada */ }
-    if ((tab === 'entreno' && !manual) || (intentada === String(v) && !manual)) {
+    if (((tab === 'entreno' || tab === 'chat') && !manual) || (intentada === String(v) && !manual)) {
       if (!avisoVersion) { avisoVersion = true; mostrarAvisoVersion(); }
       return;
     }

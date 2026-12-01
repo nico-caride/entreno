@@ -1,7 +1,7 @@
 // Cambiá la versión si querés forzar que se borre el caché viejo.
-const CACHE = 'entreno-v18';
+const CACHE = 'entreno-v19';
 const ARCHIVOS = [
-  './', './index.html', './styles.css', './app.js', './plan.js', './manifest.webmanifest',
+  './', './index.html', './styles.css', './app.js', './plan.js', './ia.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './fonts/doto.woff2', './fonts/grano.png',
 ];
